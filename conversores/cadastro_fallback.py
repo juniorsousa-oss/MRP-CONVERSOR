@@ -5,6 +5,7 @@ inequívoca no CADASTROS. Em caso de ambiguidade, exige correção da origem.
 """
 from __future__ import annotations
 
+from collections import Counter
 from difflib import SequenceMatcher
 import re
 import unicodedata
@@ -66,7 +67,8 @@ def _catalogo(cadastros: pd.DataFrame) -> list[dict[str, str]]:
 
 
 def _classificar(
-    descricao: str, catalogo: list[dict[str, str]]
+    descricao: str, catalogo: list[dict[str, str]],
+    contagens: dict[str, Counter[str]] | None = None,
 ) -> tuple[str, str, list[dict[str, Any]]]:
     alvo = _descricao(descricao)
     if not alvo:
@@ -90,19 +92,35 @@ def _classificar(
     # A similaridade global é baixa nesses casos, mas a sugestão é relevante.
     # Não aplicar a correspondência automaticamente para termos genéricos.
     palavras = alvo.split()
+    palavras_unicas = set(palavras)
     numeros_alvo = _numeros(alvo)
+    trecho = re.compile(r"(?<![A-Z0-9])" + re.escape(alvo) + r"(?![A-Z0-9])")
+    contagens = contagens if contagens is not None else {}
+    contagem_alvo = Counter(alvo)
+    total_alvo = len(alvo)
     proximos: list[dict[str, Any]] = []
     for item in catalogo:
         nome = item["normalizada"]
-        tokens = set(nome.split())
+        palavra_completa = palavras_unicas.issubset(nome.split())
+        trecho_delimitado = bool(trecho.search(nome))
+        prioridade = palavra_completa or trecho_delimitado
+        if not prioridade:
+            # Comprimento e caracteres em comum são limites superiores do
+            # SequenceMatcher. Se o teto já não atinge o corte, nem a
+            # comparação completa poderia tornar este candidato elegível.
+            tamanho = len(nome)
+            total = total_alvo + tamanho
+            if 2 * min(total_alvo, tamanho) / total < 0.63:
+                continue
+            contagem_nome = contagens.get(nome)
+            if contagem_nome is None:
+                contagem_nome = contagens[nome] = Counter(nome)
+            comuns = sum(min(qtd, contagem_nome.get(char, 0))
+                         for char, qtd in contagem_alvo.items())
+            if 2 * comuns / total < 0.63:
+                continue
         nota = SequenceMatcher(None, alvo, nome).ratio()
-        palavra_completa = all(p in tokens for p in palavras)
-        trecho_delimitado = bool(
-            re.search(r"(?<![A-Z0-9])" + re.escape(alvo) + r"(?![A-Z0-9])", nome)
-        )
-        # Quando há uma palavra exata, exibir mesmo se a descrição for longa.
-        # Se não houver, incluir somente opções textualmente próximas.
-        if not (palavra_completa or trecho_delimitado or nota >= 0.63):
+        if not prioridade and nota < 0.63:
             continue
         proximos.append({
             **item,
@@ -161,15 +179,14 @@ def recuperar_codigos(
     pendencias: list[dict[str, Any]] = []
     cache: dict[str, tuple[str, str, list[dict[str, Any]]]] = {}
 
-    for idx in df.index:
-        if _texto(df.at[idx, "Código"]):
-            continue
+    contagens: dict[str, Counter[str]] = {}
+    for idx in df.index[df["Código"].map(_texto).eq("")]:
         descricao = _texto(df.at[idx, "Descrição"])
         if not descricao:
             continue
         chave = _descricao(descricao)
         if chave not in cache:
-            cache[chave] = _classificar(descricao, catalogo)
+            cache[chave] = _classificar(descricao, catalogo, contagens)
         codigo, estrategia, candidatos = cache[chave]
         detalhe = {
             "Linha de origem": int(idx) + 2,

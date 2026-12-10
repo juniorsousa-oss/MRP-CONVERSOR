@@ -297,12 +297,18 @@ def ensure_all_bases_ready() -> dict[str, dict]:
 
     st.session_state["_mrp_converter_boot_results"] = results
     st.session_state["_mrp_converter_warmed_rows"] = warmed
-    st.session_state["_mrp_converter_boot_done"] = True
+    st.session_state["_mrp_converter_boot_done"] = not any(
+        state.get("sync_status") == "PROCESSANDO" for state in results.values()
+    )
     st.session_state["_mrp_converter_boot_week"] = semana_atual
     return results
 
 
 _BOOT_RESULTS = ensure_all_bases_ready()
+if any(state.get("sync_status") == "PROCESSANDO" for state in _BOOT_RESULTS.values()):
+    st.info("Outra sessão já está atualizando uma base. A última versão publicada continua disponível.")
+    if st.button("Verificar atualização", key="setta_refresh_background_status"):
+        st.rerun()
 
 
 # SETTA UI — Drawer Operacional V1
@@ -1066,6 +1072,8 @@ def render_report(report_type: str) -> None:
             "BASE AGUARDANDO ATUALIZAÇÃO. "
             "CONSULTE CONFIGURAÇÕES > STATUS API."
         )
+    elif sync_status == "PROCESSANDO":
+        st.info("Atualização em andamento em outra sessão.")
     elif sync_status == "PROCESSADO":
         st.success(f'{cfg["derived_name"]} ATUALIZADA AUTOMATICAMENTE.')
     elif sync_status == "ATUALIZADO":
@@ -1234,6 +1242,8 @@ def render_status_api() -> None:
                             else:
                                 st.success("BASE REPROCESSADA.")
                             st.rerun()
+                        elif forced.get("sync_status") == "PROCESSANDO":
+                            st.info("Outra sessão já está atualizando esta base.")
                         else:
                             _force_error = str(forced.get("error") or "")
                             if "aguardando normalização" in _force_error.lower():

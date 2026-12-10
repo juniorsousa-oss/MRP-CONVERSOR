@@ -5,6 +5,7 @@ import json
 import re
 import unicodedata
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 import pandas as pd
@@ -66,6 +67,10 @@ PIPELINES = {
     },
 }
 
+
+# Streamlit executa sessões simultâneas no mesmo processo. Não disparar
+# duas conversões da mesma base nem publicar a mesma saída em paralelo.
+_SYNC_LOCKS = {report_type: Lock() for report_type in PIPELINES}
 
 def read_excel_safe(file_obj, **kwargs):
     try:
@@ -342,6 +347,19 @@ def _process(report_type: str, files: dict[str, dict]) -> dict:
 
 
 def sync_pipeline(report_type: str, force: bool = False) -> dict:
+    config_for(report_type)
+    lock = _SYNC_LOCKS[report_type]
+    if not lock.acquire(blocking=False):
+        state = get_state(report_type)
+        return {**state, "sync_status": "PROCESSANDO", "result": None}
+    try:
+        # Releia os recibos após adquirir o lock, para não reusar versão antiga.
+        return _sync_pipeline_locked(report_type, force)
+    finally:
+        lock.release()
+
+
+def _sync_pipeline_locked(report_type: str, force: bool) -> dict:
     state = get_state(report_type)
     cfg = state["config"]
 

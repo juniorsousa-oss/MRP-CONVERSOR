@@ -1,5 +1,7 @@
 """Cobertura da associação provisória de códigos no CADASTROS."""
 import unittest
+from difflib import SequenceMatcher
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -84,6 +86,18 @@ class CadastroFallbackTests(unittest.TestCase):
         self.assertTrue(atualizado["Código"].eq("").all())
         self.assertEqual({item["Código candidato"] for item in candidatos}, {"00543210"})
         self.assertTrue(all(item["Situação"] == "DESCRICAO_GENERICA_REQUER_CONFERENCIA" for item in candidatos))
+
+    def test_compara_so_candidatos_possiveis_sem_excluir_termo_completo(self):
+        cadastro = self.cadastro([
+            ("00543210", "CONJUNTO ESTRUTURAL PARA ACIONAMENTO BASCULANTE SUPERIOR COMPLETO", "MP"),
+            ("00543211", "XXXXXXXXXX", "MP"),
+            ("00543212", "Z", "MP"),
+        ])
+        with patch("conversores.cadastro_fallback.SequenceMatcher", wraps=SequenceMatcher) as matcher:
+            _, auditoria, candidatos = recuperar_codigos(self.bruto, cadastro)
+        self.assertEqual(matcher.call_count, 1)
+        self.assertFalse(auditoria)
+        self.assertEqual({item["Código candidato"] for item in candidatos}, {"00543210"})
 
     def test_nao_substitui_codigo_fonte(self):
         original = self.bruto.copy()
