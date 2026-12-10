@@ -1079,6 +1079,10 @@ def render_report(report_type: str) -> None:
     elif sync_status == "ATUALIZADO":
         st.caption(f'{cfg["derived_name"]} JÁ ESTÁ ATUALIZADA.')
 
+    if report_type == "MRP — TC/TP" and sync_status == "ERRO":
+        st.warning("Exportação suspensa até validar a estrutura H001 e a demanda do PMP.")
+        return
+
     result = sync.get("result")
     derived_meta = sync.get("derived") or {}
 

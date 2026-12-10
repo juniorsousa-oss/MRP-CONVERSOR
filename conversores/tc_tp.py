@@ -152,21 +152,20 @@ def _colunas_h001(h001):
     Layout atual do H001:
     F Produto | H Material | I Descricao | L Qtde_Necessaria.
     """
+    # Sem posições: planilhas de planejamento também têm 12+ colunas,
+    # mas não são uma estrutura de materiais.
     return {
         "produto": _localizar_coluna(
             h001,
             ["PRODUTO", "CÓDIGO PRODUTO", "CODIGO PRODUTO", "CÓDIGO", "CODIGO"],
-            fallback_idx=5,
         ),
         "material": _localizar_coluna(
             h001,
             ["MATERIAL", "CÓDIGO MATERIAL", "CODIGO MATERIAL", "COD MATERIAL"],
-            fallback_idx=7,
         ),
         "descricao_material": _localizar_coluna(
             h001,
             ["DESCRICAO", "DESCRIÇÃO", "DESCRIÇÃO MATERIAL", "DESCRICAO MATERIAL"],
-            fallback_idx=8,
         ),
         "quantidade": _localizar_coluna(
             h001,
@@ -180,7 +179,6 @@ def _colunas_h001(h001):
                 "QTDE",
                 "QUANTIDADE POR OF",
             ],
-            fallback_idx=11,
         ),
     }
 
@@ -444,6 +442,18 @@ def processar_tc_tp(pmp_bruto, h001_bruto):
     )
     mask_material_real = base["MATERIAL"].ne("00000000")
     mask_calculo = mask_necessidade & mask_material_real
+
+    mask_demanda = (
+        mask_calculo
+        & pd.to_numeric(base["MATERIAL"], errors="coerce").gt(0)
+        & base["QUANTIDADE POR OF"].gt(0)
+    )
+    if not pmp.empty and not mask_demanda.any():
+        erros.append(
+            f"As {pmp['ORDEM DE PRODUÇÃO'].nunique()} OP(s) elegíveis não geraram "
+            "nenhum componente válido para compra. Confira a estrutura H001, "
+            "os códigos de produto e as datas do PMP. A carga não foi publicada."
+        )
 
     if mask_calculo.any():
         base.loc[mask_calculo, "NECESSIDADE TOTAL DA SEMANA"] = (
