@@ -120,6 +120,7 @@ def get_state(report_type: str) -> dict:
         # oferta, independentemente de status EXEC. e as reprovadas
         # são auditadas sem compor materiais da BOM.
         versions["revisao_elegibilidade_pmp_expedicao_o_status_p"] = 3
+        versions["revisao_validacao_estrutura_h001"] = 1
     if report_type == "Saldo em Estoque":
         # Revisão 3: além dos decimais, elimina posições ENDEREÇO com
         # saldo zero da base tratada, preservando o bruto auditável.
@@ -341,7 +342,10 @@ def _process(report_type: str, files: dict[str, dict]) -> dict:
     if report_type == "MRP — TC/TP":
         pmp = _source_frame(files["pmp"])
         h001 = _source_frame(files["h001"])
-        return processar_tc_tp(pmp, h001)
+        try:
+            return processar_tc_tp(pmp, h001)
+        except ValueError as exc:
+            raise ValueError(f"TC/TP — confira as fontes PMP e H001: {exc}") from exc
 
     raise KeyError(report_type)
 
