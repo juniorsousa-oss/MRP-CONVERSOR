@@ -10,6 +10,8 @@ import pandas as pd
 from conversores.semanas import hoje_setta, semana_operacional, interpretar_data_setta
 from conversores.cadastro_fallback import recuperar_codigos
 
+REVISAO_VALOR_REFERENCIA = 12
+
 COLUNAS_OBRIGATORIAS = [
     "Projeto",
     "Código",
