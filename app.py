@@ -44,6 +44,14 @@ from PIL import Image
 
 import central_data as central
 import pipeline_sync as pipelines
+# Em hot deploy do Streamlit, imports Python de sessões antigas podem permanecer
+# carregados. Atualize os dois módulos somente quando a revisão esperada divergir.
+if getattr(pipelines, "REVISAO_VALOR_REFERENCIA", None) != 12:
+    import importlib
+    import conversores.relatorio_geral as _geral_modulo
+    importlib.invalidate_caches()
+    importlib.reload(_geral_modulo)
+    pipelines = importlib.reload(pipelines)
 from conversores.semanas import versao_semana_operacional
 
 ROOT = Path(__file__).parent
@@ -1115,6 +1123,11 @@ def render_report(report_type: str) -> None:
             unsafe_allow_html=True,
         )
 
+        if report_type == "Relatório Geral":
+            if "Valor referência" in current:
+                st.caption(f"VALOR REFERÊNCIA (W): {int(pd.to_numeric(current['Valor referência'], errors='coerce').gt(0).sum()):,} referências positivas · revisão {pipelines.REVISAO_VALOR_REFERENCIA}")
+            else:
+                st.warning("VALOR REFERÊNCIA (W) ainda não consta no tratado. Não utilizar o valor mínimo como substituto.")
         if result:
             errors = list(result.get("erros") or [])
             warnings = list(result.get("avisos") or [])

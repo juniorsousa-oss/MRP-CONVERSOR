@@ -14,7 +14,7 @@ import streamlit as st
 import central_data as central
 from conversores.compras import processar_compras
 from conversores.estoque import processar_estoque
-from conversores.relatorio_geral import processar_relatorio_geral
+from conversores.relatorio_geral import processar_relatorio_geral, REVISAO_VALOR_REFERENCIA
 from conversores.tc_tp import processar_tc_tp
 from conversores.semanas import versao_semana_operacional
 
@@ -113,7 +113,7 @@ def get_state(report_type: str) -> dict:
     if report_type == "Relatório Geral":
         # Revisão 11: preserva também Valor referência (W) do Excel manual,
         # distinto de Valor mínimo encontrado (X), sem mudar as pendências.
-        versions["revisao_calculo_relatorio_geral"] = 11
+        versions["revisao_calculo_relatorio_geral"] = REVISAO_VALOR_REFERENCIA
     if report_type == "MRP — TC/TP":
         # Revisão 3: fabricação é OP com coluna O (expedição) vazia
         # e coluna P sem reprovação/não aprovação. OPs expedidas saem da
@@ -319,6 +319,13 @@ def _process(report_type: str, files: dict[str, dict]) -> dict:
         for022 = _source_frame(files["for022"], sheet_name="Datas esperadas", header=0)
         cadastros = _source_frame(files["cadastros"], header=1)
         resultado = processar_relatorio_geral(bruto, for001, for022, cadastros=cadastros)
+        tratado = resultado.get("tratado")
+        header_w = "Valor referência" in [str(c).strip() for c in bruto.columns]
+        ref_saida = isinstance(tratado, pd.DataFrame) and "Valor referência" in tratado.columns
+        print(f"[GERAL W] revisão={REVISAO_VALOR_REFERENCIA} entrada={header_w} "
+              f"saída={ref_saida} positivos={int(tratado['Valor referência'].gt(0).sum()) if ref_saida else 0}", flush=True)
+        if header_w and not ref_saida and not resultado.get("erros"):
+            raise RuntimeError("Coluna Valor referência está na origem e não foi preservada. Base anterior protegida.")
         return _incorporar_quarentena_mes(resultado, files["relatorio_geral"])
 
     if report_type == "Saldo em Estoque":
