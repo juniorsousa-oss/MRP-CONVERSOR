@@ -102,6 +102,23 @@ class ContratoMESNovo(unittest.TestCase):
         self.assertEqual(linha["Pendência"], 7)
         self.assertEqual(linha["Valor mínimo encontrado"], 11.25)
 
+    def test_valor_referencia_w_independente_do_minimo_x(self):
+        resultado = self.processar([
+            dados(**{"Valor referência": "130,67", "Valor mínimo encontrado": 12}),
+            dados(**{"Valor referência": 140, "Valor mínimo encontrado": 8}),
+            dados(**{"Valor referência": 0, "Valor mínimo encontrado": 2}),
+        ])
+        self.assertEqual(resultado["erros"], [])
+        linha = resultado["tratado"].iloc[0]
+        self.assertEqual(linha["Valor referência"], 130.67)
+        self.assertEqual(linha["Valor mínimo encontrado"], 2)
+        self.assertEqual(linha["Qtd. necessária"], 6)
+        self.assertEqual(linha["Pendência"], 0)
+
+    def test_ausencia_de_referencia_nao_fabrica_valor(self):
+        resultado = self.processar([dados(**{"Valor mínimo encontrado": 12})])
+        self.assertNotIn("Valor referência", resultado["tratado"].columns)
+
     def test_layout_mais_antigo_sem_preco_continua_compativel(self):
         resultado = self.processar([
             dados(**{"Qtd. necessária": 3, "Qtd. atendida": 1,

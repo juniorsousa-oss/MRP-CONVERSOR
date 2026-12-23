@@ -111,9 +111,9 @@ def get_state(report_type: str) -> dict:
     )
     versions = central.source_versions(source_status, cfg["sources"])
     if report_type == "Relatório Geral":
-        # Revisão 10: preserva Valor mínimo encontrado do MES por produto/OP,
-        # mantendo cálculo de necessidade, atendimento e pendência da v9.
-        versions["revisao_calculo_relatorio_geral"] = 10
+        # Revisão 11: preserva também Valor referência (W) do Excel manual,
+        # distinto de Valor mínimo encontrado (X), sem mudar as pendências.
+        versions["revisao_calculo_relatorio_geral"] = 11
     if report_type == "MRP — TC/TP":
         # Revisão 3: fabricação é OP com coluna O (expedição) vazia
         # e coluna P sem reprovação/não aprovação. OPs expedidas saem da
