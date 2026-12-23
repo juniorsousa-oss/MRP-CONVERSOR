@@ -500,6 +500,21 @@ def processar_relatorio_geral(
             )
         df["Valor mínimo encontrado"] = preços.where(~invalidos, 0).fillna(0)
 
+    # A referência W é um campo comercial distinto do preço mínimo X.
+    # Não criar uma coluna de referência artificial em arquivos antigos.
+    tem_valor_referencia = "Valor referência" in df.columns
+    if tem_valor_referencia:
+        texto = df["Valor referência"].fillna("").astype(str).str.strip()
+        misto = texto.str.contains(",", regex=False) & texto.str.contains(".", regex=False)
+        texto.loc[misto] = texto.loc[misto].str.replace(".", "", regex=False)
+        referencia = pd.to_numeric(texto.str.replace(",", ".", regex=False), errors="coerce")
+        invalidos = (texto.ne("") & referencia.isna()) | referencia.lt(0)
+        if invalidos.any():
+            avisos.append(f"Relatório Geral: {int(invalidos.sum())} valor(es) de referência inválidos.")
+        df["Valor referência"] = referencia.where(~invalidos, 0).fillna(0)
+    else:
+        avisos.append("Relatório Geral: coluna Valor referência não disponível na origem.")
+
     linhas_invalidas = df["_MOTIVO_INCONSISTENCIA"].ne("")
     quarentena = df.loc[linhas_invalidas].copy()
     if not quarentena.empty:
@@ -710,6 +725,10 @@ def processar_relatorio_geral(
                     "Valor mínimo encontrado",
                     lambda v: float(v[v > 0].min()) if (v > 0).any() else 0.0,
                 ),
+                **({"Valor referência": (
+                    "Valor referência",
+                    lambda v: float(v[v > 0].min()) if (v > 0).any() else 0.0,
+                )} if tem_valor_referencia else {}),
                 "Resp. separação": ("Resp. separação", _nomes_unicos),
                 "Data de separação": ("Data de separação", "max"),
                 "Resp. conferência": ("Resp. conferência", _nomes_unicos),
@@ -811,7 +830,7 @@ def processar_relatorio_geral(
     agrupado["DATA CM"] = agrupado["DATA CM"].map(
         lambda x: _data_exibicao(x) if not pd.isna(x) else "NI"
     )
-    agrupado = agrupado[COLUNAS_SAIDA]
+    agrupado = agrupado[COLUNAS_SAIDA + (["Valor referência"] if tem_valor_referencia else [])]
 
     for col in ["Última solicitação", "Data de separação", "Data de conferência"]:
         agrupado[col] = agrupado[col].map(_data_exibicao)
